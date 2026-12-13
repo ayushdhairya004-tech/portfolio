@@ -30,3 +30,5 @@ playwright-report/
 # Local only
 .claude/
 *.mov
+.vercel
+.env*

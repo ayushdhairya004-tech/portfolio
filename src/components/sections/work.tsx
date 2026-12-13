@@ -1,8 +1,8 @@
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { ArrowLeftToLine, ArrowRightToLine, ArrowUpRight, Play } from "lucide-react"
-import { motion, useMotionValue } from "motion/react"
+import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, ArrowUpRight, Play } from "lucide-react"
+import { AnimatePresence, motion, useInView, useMotionValue } from "motion/react"
 import { useRef, useState } from "react"
 
 import { Burst, Club, Sparkle } from "@/components/glyphs"
@@ -39,6 +39,12 @@ export function Work() {
   const [open, setOpen] = useState<number | null>(null)
   const wall = useRef<ScrollTrigger | null>(null)
   const progress = useMotionValue(0)
+  const inView = useInView(section, { amount: 0.25 })
+  // Skip the whole videos section: back up to the showreel, or on past the last video to About.
+  const skip = (to: "up" | "down") => {
+    const el = document.getElementById(to === "up" ? "reel" : "about")
+    if (el) scrollToY(el.getBoundingClientRect().top + window.scrollY)
+  }
 
   useGSAP(
     () => {
@@ -185,6 +191,26 @@ export function Work() {
           </span>
         </a>
       </div>
+
+      {/* Skip arrows, bottom-right, shown only while the videos section is on screen */}
+      <AnimatePresence>
+        {inView && (
+          <motion.div
+            className="fixed right-[4vw] bottom-[5vh] z-40 flex flex-col gap-2 max-md:right-4 max-md:bottom-4"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.3, ease }}
+          >
+            <WallButton label="Skip back to the showreel" onClick={() => skip("up")}>
+              <ArrowUp className="size-5" aria-hidden="true" />
+            </WallButton>
+            <WallButton label="Skip past the videos" onClick={() => skip("down")}>
+              <ArrowDown className="size-5" aria-hidden="true" />
+            </WallButton>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <VideoDialog items={playlist} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
     </section>
