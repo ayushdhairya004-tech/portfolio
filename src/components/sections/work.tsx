@@ -39,7 +39,7 @@ export function Work() {
   const [open, setOpen] = useState<number | null>(null)
   const wall = useRef<ScrollTrigger | null>(null)
   const progress = useMotionValue(0)
-  const inView = useInView(section, { amount: 0.25 })
+  const inView = useInView(section, { margin: "-45% 0px -45% 0px" })
   // Skip the whole videos section: back up to the showreel, or on past the last video to About.
   const skip = (to: "up" | "down") => {
     const el = document.getElementById(to === "up" ? "reel" : "about")
