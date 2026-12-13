@@ -2,8 +2,8 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, ArrowUpRight, Play } from "lucide-react"
-import { AnimatePresence, motion, useInView, useMotionValue } from "motion/react"
-import { useRef, useState } from "react"
+import { AnimatePresence, motion, useInView, useMotionValue, type MotionValue } from "motion/react"
+import { useEffect, useRef, useState } from "react"
 
 import { Burst, Club, Sparkle } from "@/components/glyphs"
 import { SplitHeading, ease } from "@/components/motion-text"
@@ -23,7 +23,9 @@ const chapters = site.categories.map((name) => ({
 }))
 const pad = (n: number) => String(n).padStart(2, "0")
 // Phones: the scroll trigger that drives each chapter row, so the jump buttons can scroll the page to it.
-const rowTriggers = new WeakMap<HTMLElement, ScrollTrigger>()
+const rowTriggers = new Map<HTMLElement, ScrollTrigger>()
+// …and each row's progress bar, which the page scroll fills on phones.
+const rowProgress = new WeakMap<HTMLElement, MotionValue<number>>()
 // Everything on the wall, in wall order, for the player's previous and next arrows.
 const playlist: VideoItem[] = projects.map((p) => ({
   title: p.title,
@@ -101,19 +103,35 @@ export function Work() {
         gsap.utils.toArray<HTMLElement>("[data-chapter-block]").forEach((block) => {
           const row = block.querySelector<HTMLElement>("[data-chapter-row]")
           if (!row) return
-          const max = () => row.scrollWidth - row.clientWidth
-          const st = ScrollTrigger.create({
-            trigger: block,
-            start: "center center",
-            end: () => `+=${max() * 1.1}`,
-            pin: true,
-            pinSpacing: true, // the track is a flex column, where GSAP would otherwise leave no room
-            invalidateOnRefresh: true,
-            onUpdate: (self) => {
-              row.scrollLeft = self.progress * max()
+          // The page scroll slides the discs with a transform (as on desktop); setting a pinned row's
+          // scrollLeft is ignored by iOS Safari. The row stops being a swipe area meanwhile.
+          row.scrollLeft = 0
+          row.style.overflowX = "clip"
+          const items = Array.from(row.children) as HTMLElement[]
+          const max = () => {
+            const last = items[items.length - 1]
+            const pad = parseFloat(getComputedStyle(row).paddingRight) || 0
+            return Math.max(0, last.offsetLeft + last.offsetWidth + pad - row.clientWidth)
+          }
+          const slide = gsap.fromTo(
+            items,
+            { x: 0 },
+            {
+              x: () => -max(),
+              ease: "none",
+              scrollTrigger: {
+                trigger: block,
+                start: "center center",
+                end: () => `+=${max() * 1.1}`,
+                pin: true,
+                pinSpacing: true, // the track is a flex column, where GSAP would otherwise leave no room
+                scrub: 0.5,
+                invalidateOnRefresh: true,
+                onUpdate: (self) => rowProgress.get(row)?.set(self.progress),
+              },
             },
-          })
-          rowTriggers.set(row, st)
+          )
+          if (slide.scrollTrigger) rowTriggers.set(row, slide.scrollTrigger)
         })
         discs.forEach((d) => {
           gsap.fromTo(
@@ -122,6 +140,12 @@ export function Work() {
             { rotate: 180, ease: "none", scrollTrigger: { trigger: d, start: "top bottom", end: "bottom top", scrub: true } },
           )
         })
+        return () => {
+          document.querySelectorAll<HTMLElement>("[data-chapter-row]").forEach((row) => {
+            row.style.overflowX = ""
+            rowTriggers.delete(row)
+          })
+        }
       })
     },
     { scope: section },
@@ -224,6 +248,10 @@ export function Work() {
 function ChapterRow({ children }: { children: React.ReactNode }) {
   const row = useRef<HTMLDivElement>(null)
   const progress = useMotionValue(0)
+  useEffect(() => {
+    const el = row.current
+    if (el) rowProgress.set(el, progress)
+  }, [progress])
   const onScroll = () => {
     const el = row.current
     if (!el) return
@@ -247,7 +275,7 @@ function ChapterRow({ children }: { children: React.ReactNode }) {
         ref={row}
         data-chapter-row
         onScroll={onScroll}
-        className="-mx-[6vw] flex scroll-px-[6vw] motion-reduce:snap-x motion-reduce:snap-mandatory gap-4 overflow-x-auto px-[6vw] pt-2 pb-16 [scrollbar-width:none] md:contents [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-[6vw] flex scroll-px-[6vw] motion-reduce:snap-x motion-reduce:snap-mandatory gap-4 overflow-x-auto px-[6vw] pt-2 pb-16 [scrollbar-width:none] md:contents [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>
